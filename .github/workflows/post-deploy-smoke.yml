@@ -1,0 +1,44 @@
+name: Post-Deploy Smoke Test & DB Migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: "URL môi trường Preview hoặc Production (VD: https://ksnk-thi.netlify.app)"
+        required: true
+        type: string
+      environment:
+        description: "Môi trường chạy kiểm tra"
+        required: true
+        type: choice
+        options:
+          - preview
+          - production
+      run_migrate:
+        description: "Chạy SQL migration (db:migrate) trước khi smoke test?"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  migrate-and-smoke:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - name: Run Database Migration (Optional)
+        if: ${{ inputs.run_migrate }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run db:migrate
+      - name: Run Post-Deploy Smoke Test
+        env:
+          BASE_URL: ${{ inputs.target_url }}
+          SMOKE_ADMIN_USERNAME: ${{ secrets.SMOKE_ADMIN_USERNAME }}
+          SMOKE_ADMIN_PASSWORD: ${{ secrets.SMOKE_ADMIN_PASSWORD }}
+        run: npm run test:smoke
