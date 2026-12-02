@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { GraduationCap, KeyRound, QrCode, UserCheck } from "lucide-react";
+import { GraduationCap, KeyRound, UserCheck } from "lucide-react";
 import { apiRequest, ApiClientError } from "../../api/client";
 import type { StudentSessionInfoDto } from "../../shared/types";
 
@@ -9,7 +9,6 @@ interface StudentLoginPageProps {
 }
 
 export function StudentLoginPage({ initialPlanCode, onSuccess }: StudentLoginPageProps) {
-  const [planCode, setPlanCode] = useState(initialPlanCode);
   const [mssv, setMssv] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -23,7 +22,7 @@ export function StudentLoginPage({ initialPlanCode, onSuccess }: StudentLoginPag
       const session = await apiRequest<StudentSessionInfoDto>("/api/auth/student-login", {
         method: "POST",
         body: JSON.stringify({
-          planCode: planCode.trim() || undefined,
+          planCode: initialPlanCode.trim() || undefined,
           mssv: mssv.trim(),
           password,
         }),
@@ -58,22 +57,6 @@ export function StudentLoginPage({ initialPlanCode, onSuccess }: StudentLoginPag
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">
-              Mã kế hoạch thi {initialPlanCode ? "(Từ mã QR)" : "(Tùy chọn nếu chỉ có 1 ca đang mở)"}
-            </label>
-            <div className="relative">
-              <QrCode className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={planCode}
-                onChange={(e) => setPlanCode(e.target.value)}
-                placeholder="Ví dụ: KSNK-261128-AB12"
-                className="w-full pl-10 pr-3 py-2.5 rounded-lg border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-teal-500"
-              />
-            </div>
-          </div>
-
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1.5">
               Mã số sinh viên (MSSV) *

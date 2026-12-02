@@ -1,41 +1,28 @@
-import bcrypt from "bcryptjs";
-import { neon } from "@neondatabase/serverless";
+import { ensureAdminAccount, loadLocalEnvFiles } from "./lib/admin-tools.ts";
 
 /**
  * Tạo tài khoản Admin đầu tiên từ biến môi trường (chạy thủ công bởi kỹ thuật viên).
  * Không tự động chạy khi build/deploy và không tạo dữ liệu mẫu.
  */
 async function main() {
-  const databaseUrl = process.env.DATABASE_URL;
-  const username = process.env.BOOTSTRAP_ADMIN_USERNAME?.trim();
-  const password = process.env.BOOTSTRAP_ADMIN_PASSWORD;
+  loadLocalEnvFiles();
+  const databaseUrl = process.env.DATABASE_URL ?? process.env.NETLIFY_DATABASE_URL ?? "";
+  const username = process.env.BOOTSTRAP_ADMIN_USERNAME?.trim() ?? "";
+  const password = process.env.BOOTSTRAP_ADMIN_PASSWORD ?? "";
   const fullName = process.env.BOOTSTRAP_ADMIN_FULLNAME?.trim() || "Quản trị viên Hệ thống";
 
-  if (!databaseUrl) {
-    throw new Error("Thiếu DATABASE_URL.");
-  }
-  if (!username || !password || password.length < 8) {
-    throw new Error(
-      "Vui lòng cung cấp BOOTSTRAP_ADMIN_USERNAME và BOOTSTRAP_ADMIN_PASSWORD (>= 8 ký tự)."
-    );
-  }
+  const status = await ensureAdminAccount({
+    databaseUrl,
+    username,
+    password,
+    fullName,
+  });
 
-  const sql = neon(databaseUrl);
-  const existing = (await sql`
-    SELECT id FROM users WHERE username = ${username} AND deleted_at IS NULL LIMIT 1
-  `) as Array<{ id: string }>;
-
-  if (existing.length > 0) {
+  if (status === "already_exists") {
     console.log(`Tài khoản quản trị '${username}' đã tồn tại.`);
-    return;
+  } else {
+    console.log(`Đã tạo tài khoản quản trị '${username}' thành công.`);
   }
-
-  const passwordHash = await bcrypt.hash(password, 10);
-  await sql`
-    INSERT INTO users (username, full_name, role, password_hash, is_active)
-    VALUES (${username}, ${fullName}, 'admin', ${passwordHash}, TRUE)
-  `;
-  console.log(`Đã tạo tài khoản quản trị '${username}' thành công.`);
 }
 
 main().catch((error) => {

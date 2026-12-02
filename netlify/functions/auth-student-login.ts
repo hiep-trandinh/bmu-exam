@@ -97,14 +97,14 @@ export default async (req: Request): Promise<Response> => {
         throw new HttpError(
           403,
           "FORBIDDEN",
-          "Hiện không có kế hoạch thi nào đang mở cho MSSV của bạn. Vui lòng quét mã QR phòng thi hoặc nhập mã kế hoạch."
+          "Hiện không có kế hoạch thi nào đang mở cho MSSV của bạn. Vui lòng liên hệ giám thị."
         );
       }
       if (openPlans.length > 1) {
         throw new HttpError(
           400,
           "VALIDATION_ERROR",
-          "Bạn đang thuộc nhiều kế hoạch thi đang mở. Vui lòng nhập Mã kế hoạch thi hoặc quét mã QR phòng thi."
+          "Bạn đang thuộc nhiều kế hoạch thi đang mở. Vui lòng quét mã QR phòng thi để vào đúng ca thi."
         );
       }
       planRow = openPlans[0].plan;
