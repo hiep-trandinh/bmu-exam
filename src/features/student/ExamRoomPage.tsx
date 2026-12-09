@@ -470,7 +470,6 @@ export function ExamRoomPage({
               {session.student.fullName} —{" "}
               <span className="font-mono text-teal-700">{session.student.mssv}</span>
             </div>
-            <div className="text-xs text-slate-500 truncate">{session.plan.name}</div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">

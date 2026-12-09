@@ -9,6 +9,7 @@ import { ExamsPage } from "./features/admin/ExamsPage";
 import { PlansPage } from "./features/admin/PlansPage";
 import { MonitorPage } from "./features/admin/MonitorPage";
 import { ResultsPage } from "./features/admin/ResultsPage";
+import { AccountsPage } from "./features/admin/AccountsPage";
 import { AuditLogsPage } from "./features/admin/AuditLogsPage";
 import { TestCleanupPage } from "./features/admin/TestCleanupPage";
 import { StudentPortal } from "./features/student/StudentPortal";
@@ -67,8 +68,9 @@ function AdminPortal() {
       {activeTab === "students" && <StudentsPage />}
       {activeTab === "exams" && <ExamsPage />}
       {activeTab === "plans" && <PlansPage />}
-      {activeTab === "monitor" && <MonitorPage />}
+      {activeTab === "monitor" && <MonitorPage currentUser={user} />}
       {activeTab === "results" && <ResultsPage />}
+      {activeTab === "accounts" && <AccountsPage currentUser={user} />}
       {activeTab === "audit" && <AuditLogsPage />}
       {activeTab === "cleanup" && <TestCleanupPage />}
     </AdminLayout>

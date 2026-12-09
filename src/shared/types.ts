@@ -45,6 +45,16 @@ export interface AdminUserDto {
   role: "admin" | "proctor";
 }
 
+export interface AdminAccountDto {
+  id: string;
+  username: string;
+  fullName: string;
+  email: string | null;
+  role: "admin" | "proctor";
+  isActive: boolean;
+  createdAt: string;
+}
+
 export interface StudentDto {
   id: string;
   mssv: string;
@@ -52,6 +62,7 @@ export interface StudentDto {
   className: string | null;
   email: string | null;
   isActive: boolean;
+  hasPassword?: boolean;
   createdAt: string;
 }
 
@@ -61,6 +72,7 @@ export interface StudentImportRow {
   fullName: string;
   className: string | null;
   email: string | null;
+  password?: string | null;
 }
 
 export interface StudentImportErrorRow {
@@ -144,6 +156,7 @@ export interface ExamPlanDto {
   roomName: string;
   durationMinutes: number;
   scheduledStartAt: string | null;
+  scheduledEndAt: string | null;
   actualStartAt: string | null;
   pausedAt: string | null;
   pausedTotalSeconds: number;
@@ -156,6 +169,19 @@ export interface ExamPlanDto {
 }
 
 // --- Student Exam DTOs (Giai đoạn 4) ---
+
+export interface PublicPlanInfoDto {
+  planCode: string;
+  name: string;
+  roomName: string;
+  durationMinutes: number;
+  totalQuestions: number;
+  status: ExamPlanStatus;
+  scheduledStartAt: string | null;
+  scheduledEndAt: string | null;
+  canLoginNow: boolean;
+  statusNotice: string;
+}
 
 export interface StudentSessionInfoDto {
   student: {
@@ -172,6 +198,8 @@ export interface StudentSessionInfoDto {
     durationMinutes: number;
     totalQuestions: number;
     status: ExamPlanStatus;
+    scheduledStartAt?: string | null;
+    scheduledEndAt?: string | null;
   };
   attemptState: "not_started" | "in_progress" | "completed";
 }

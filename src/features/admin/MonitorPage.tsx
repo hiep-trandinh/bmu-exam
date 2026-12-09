@@ -9,17 +9,20 @@ import {
   FileWarning,
   ScrollText,
   BarChart2,
+  UserCog,
 } from "lucide-react";
 import { apiRequest, ApiClientError } from "../../api/client";
 import { getAuditActionLabel } from "../../shared/audit-labels";
 import {
   PLAN_STATUS_LABELS,
+  type AdminUserDto,
   type AuditLogRowDto,
   type ExamPlanDto,
   type MonitorDashboardDto,
   type MonitorStudentRowDto,
   type MonitorViolationRowDto,
 } from "../../shared/types";
+import { AccountsPage } from "./AccountsPage";
 
 type StudentFilter =
   | "all"
@@ -32,13 +35,13 @@ type StudentFilter =
 
 type ViolationFilter = "all" | "red" | "yellow" | "unacknowledged";
 
-export function MonitorPage() {
+export function MonitorPage({ currentUser }: { currentUser?: AdminUserDto }) {
   const [plans, setPlans] = useState<ExamPlanDto[]>([]);
   const [selectedPlanId, setSelectedPlanId] = useState<string>("");
   const [dashboard, setDashboard] = useState<MonitorDashboardDto | null>(null);
   const [violations, setViolations] = useState<MonitorViolationRowDto[]>([]);
   const [planLogs, setPlanLogs] = useState<AuditLogRowDto[]>([]);
-  const [subTab, setSubTab] = useState<"students" | "violations" | "logs">("students");
+  const [subTab, setSubTab] = useState<"students" | "violations" | "logs" | "accounts">("students");
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [search, setSearch] = useState("");
   const [studentFilter, setStudentFilter] = useState<StudentFilter>("all");
@@ -294,6 +297,22 @@ export function MonitorPage() {
         </div>
       )}
 
+      {!dashboard && currentUser?.role === "admin" && (
+        <div className="flex flex-wrap gap-2 border-b border-slate-200">
+          <button
+            onClick={() => setSubTab(subTab === "accounts" ? "students" : "accounts")}
+            className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition inline-flex items-center gap-2 cursor-pointer ${
+              subTab === "accounts"
+                ? "border-indigo-700 text-indigo-800"
+                : "border-transparent text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <UserCog className="w-4 h-4" />
+            Tài khoản Admin &amp; Cấp MK
+          </button>
+        </div>
+      )}
+
       {dashboard && (
         <>
           {/* KPI Cards (bấm để lọc nhanh) */}
@@ -506,6 +525,19 @@ export function MonitorPage() {
               <ScrollText className="w-4 h-4" />
               Nhật ký thao tác kỳ thi ({planLogs.length})
             </button>
+            {currentUser?.role === "admin" && (
+              <button
+                onClick={() => setSubTab("accounts")}
+                className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition inline-flex items-center gap-2 cursor-pointer ${
+                  subTab === "accounts"
+                    ? "border-indigo-700 text-indigo-800"
+                    : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <UserCog className="w-4 h-4" />
+                Tài khoản Admin &amp; Cấp MK
+              </button>
+            )}
           </div>
 
           {subTab === "students" && (
@@ -792,6 +824,10 @@ export function MonitorPage() {
             </div>
           )}
         </>
+      )}
+
+      {subTab === "accounts" && currentUser?.role === "admin" && (
+        <AccountsPage currentUser={currentUser} />
       )}
 
       {/* Modal Thêm SV khi đang thi */}

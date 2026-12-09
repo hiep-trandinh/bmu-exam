@@ -402,7 +402,7 @@ export default async (req: Request): Promise<Response> => {
         let [student] = await tx
           .select()
           .from(users)
-          .where(and(eq(users.mssv, parsed.data.mssv), isNull(users.deletedAt)))
+          .where(and(sql`lower(${users.mssv}) = lower(${parsed.data.mssv})`, isNull(users.deletedAt)))
           .limit(1);
 
         let caseHandled: "created_and_added" | "added_existing" | "updated_existing_in_plan";

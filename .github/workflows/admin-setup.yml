@@ -1,0 +1,49 @@
+name: Setup Admin Account
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Môi trường áp dụng"
+        required: true
+        type: choice
+        options:
+          - preview
+          - production
+      username:
+        description: "Tên đăng nhập Admin"
+        required: true
+        default: "admin"
+        type: string
+      fullname:
+        description: "Họ và tên hiển thị"
+        required: false
+        default: "Quản trị viên KSNK"
+        type: string
+      reset_password:
+        description: "Cập nhật lại mật khẩu nếu tài khoản đã tồn tại"
+        required: false
+        default: true
+        type: boolean
+
+jobs:
+  setup-admin:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - name: Run DB Migration & Create/Update Admin Account
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BOOTSTRAP_ADMIN_PASSWORD: ${{ secrets.BOOTSTRAP_ADMIN_PASSWORD }}
+          RESET_FLAG: ${{ inputs.reset_password && '--reset' || '' }}
+        run: |
+          node --experimental-strip-types scripts/setup-admin.ts \
+            --username="${{ inputs.username }}" \
+            --fullname="${{ inputs.fullname }}" \
+            $RESET_FLAG

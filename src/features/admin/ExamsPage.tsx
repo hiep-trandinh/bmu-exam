@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   CheckCircle2,
   Download,
+  Eye,
+  EyeOff,
   FileText,
   Lock,
   Pencil,
@@ -52,6 +54,12 @@ export function ExamsPage() {
   const [previewData, setPreviewData] = useState<QuestionImportPreviewResult | null>(null);
   const [replaceExisting, setReplaceExisting] = useState(true);
   const [importing, setImporting] = useState(false);
+
+  // Tùy chọn xem / ẩn câu hỏi và đáp án
+  const [showQuestions, setShowQuestions] = useState(true);
+  const [showAnswers, setShowAnswers] = useState(true);
+  const [showImportQuestions, setShowImportQuestions] = useState(true);
+  const [showImportAnswers, setShowImportAnswers] = useState(true);
 
   const loadExams = useCallback(async () => {
     setLoadingList(true);
@@ -337,38 +345,92 @@ export function ExamsPage() {
                   </p>
                 </div>
 
-                {!examDetail.isLockedByActivePlan ? (
-                  <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowQuestions((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer"
+                  >
+                    {showQuestions ? (
+                      <>
+                        <EyeOff className="w-3.5 h-3.5" />
+                        Ẩn câu hỏi
+                      </>
+                    ) : (
+                      <>
+                        <Eye className="w-3.5 h-3.5" />
+                        Xem câu hỏi
+                      </>
+                    )}
+                  </button>
+                  {showQuestions && (
                     <button
-                      onClick={() => {
-                        setPreviewData(null);
-                        setShowImportModal(true);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-teal-600 bg-teal-50 text-teal-800 hover:bg-teal-100 text-xs font-semibold cursor-pointer"
+                      type="button"
+                      onClick={() => setShowAnswers((prev) => !prev)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer"
                     >
-                      <Upload className="w-3.5 h-3.5" />
-                      Import câu hỏi Excel
+                      {showAnswers ? (
+                        <>
+                          <EyeOff className="w-3.5 h-3.5" />
+                          Ẩn đáp án
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="w-3.5 h-3.5" />
+                          Xem đáp án
+                        </>
+                      )}
                     </button>
-                    <button
-                      onClick={openAddQuestion}
-                      disabled={examDetail.questionCount >= MAX_QUESTIONS_PER_EXAM}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      Thêm câu hỏi
-                    </button>
-                  </div>
-                ) : (
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
-                    <Lock className="w-3.5 h-3.5" />
-                    Đề đang được tổ chức thi (Đã khóa sửa)
-                  </div>
-                )}
+                  )}
+
+                  {!examDetail.isLockedByActivePlan ? (
+                    <>
+                      <button
+                        onClick={() => {
+                          setPreviewData(null);
+                          setShowImportModal(true);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-teal-600 bg-teal-50 text-teal-800 hover:bg-teal-100 text-xs font-semibold cursor-pointer"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        Import câu hỏi Excel
+                      </button>
+                      <button
+                        onClick={openAddQuestion}
+                        disabled={examDetail.questionCount >= MAX_QUESTIONS_PER_EXAM}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Thêm câu hỏi
+                      </button>
+                    </>
+                  ) : (
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
+                      <Lock className="w-3.5 h-3.5" />
+                      Đề đang được tổ chức thi (Đã khóa sửa)
+                    </div>
+                  )}
+                </div>
               </div>
 
               {examDetail.questions.length === 0 ? (
                 <div className="py-10 text-center text-sm text-slate-500">
                   Đề thi chưa có câu hỏi. Hãy bấm "Import câu hỏi Excel" hoặc "Thêm câu hỏi".
+                </div>
+              ) : !showQuestions ? (
+                <div className="py-10 text-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 space-y-2">
+                  <p className="text-sm text-slate-600">
+                    Đang ẩn danh sách <strong>{examDetail.questions.length}</strong> câu hỏi và đáp
+                    án.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowQuestions(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 text-xs font-semibold cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    Xem câu hỏi
+                  </button>
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -404,21 +466,27 @@ export function ExamsPage() {
                         )}
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {q.options.map((opt) => (
-                          <div
-                            key={opt.id}
-                            className={`px-3 py-2 rounded-lg text-xs border ${
-                              opt.isCorrect
-                                ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold"
-                                : "bg-white border-slate-200 text-slate-700"
-                            }`}
-                          >
-                            <span className="font-bold mr-1.5">{opt.optionKey}.</span>
-                            {opt.content}
-                          </div>
-                        ))}
-                      </div>
+                      {showAnswers ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {q.options.map((opt) => (
+                            <div
+                              key={opt.id}
+                              className={`px-3 py-2 rounded-lg text-xs border ${
+                                opt.isCorrect
+                                  ? "bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold"
+                                  : "bg-white border-slate-200 text-slate-700"
+                              }`}
+                            >
+                              <span className="font-bold mr-1.5">{opt.optionKey}.</span>
+                              {opt.content}
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-xs italic text-slate-400">
+                          Đã ẩn phương án &amp; đáp án đúng.
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -670,22 +738,68 @@ export function ExamsPage() {
 
                   {previewData.validRows.length > 0 && (
                     <div className="border border-slate-200 rounded-xl overflow-hidden">
-                      <div className="bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700">
-                        Xem trước bộ câu hỏi ({previewData.validRows.length} câu)
+                      <div className="bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 flex flex-wrap items-center justify-between gap-2">
+                        <span>Xem trước bộ câu hỏi ({previewData.validRows.length} câu)</span>
+                        <div className="flex items-center gap-2 font-semibold">
+                          <button
+                            type="button"
+                            onClick={() => setShowImportQuestions((prev) => !prev)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 cursor-pointer"
+                          >
+                            {showImportQuestions ? (
+                              <>
+                                <EyeOff className="w-3 h-3" /> Ẩn câu hỏi
+                              </>
+                            ) : (
+                              <>
+                                <Eye className="w-3 h-3" /> Xem câu hỏi
+                              </>
+                            )}
+                          </button>
+                          {showImportQuestions && (
+                            <button
+                              type="button"
+                              onClick={() => setShowImportAnswers((prev) => !prev)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 cursor-pointer"
+                            >
+                              {showImportAnswers ? (
+                                <>
+                                  <EyeOff className="w-3 h-3" /> Ẩn đáp án
+                                </>
+                              ) : (
+                                <>
+                                  <Eye className="w-3 h-3" /> Xem đáp án
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 text-xs">
-                        {previewData.validRows.map((q) => (
-                          <div key={q.orderIndex} className="p-3 space-y-1">
-                            <div className="font-semibold text-slate-900">
-                              Câu {q.orderIndex}: {q.content}
+                      {showImportQuestions ? (
+                        <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 text-xs">
+                          {previewData.validRows.map((q) => (
+                            <div key={q.orderIndex} className="p-3 space-y-1">
+                              <div className="font-semibold text-slate-900">
+                                Câu {q.orderIndex}: {q.content}
+                              </div>
+                              {showImportAnswers ? (
+                                <div className="text-slate-600">
+                                  A: {q.optionA} | B: {q.optionB} | C: {q.optionC} | D: {q.optionD} —{" "}
+                                  <span className="font-bold text-emerald-700">
+                                    Đúng: {q.correctOption}
+                                  </span>
+                                </div>
+                              ) : (
+                                <div className="text-slate-400 italic">Đã ẩn đáp án.</div>
+                              )}
                             </div>
-                            <div className="text-slate-600">
-                              A: {q.optionA} | B: {q.optionB} | C: {q.optionC} | D: {q.optionD} —{" "}
-                              <span className="font-bold text-emerald-700">Đúng: {q.correctOption}</span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="p-4 text-center text-xs text-slate-500">
+                          Đã ẩn xem trước danh sách {previewData.validRows.length} câu hỏi và đáp án.
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

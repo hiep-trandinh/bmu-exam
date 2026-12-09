@@ -123,6 +123,7 @@ describe("exam-recovery & test-cleanup guards", () => {
         roomName: "P1",
         durationMinutes: 45,
         scheduledStartAt: null,
+        scheduledEndAt: null,
         actualStartAt: now,
         pausedAt: null,
         pausedTotalSeconds: 0,

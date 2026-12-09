@@ -14,6 +14,7 @@ export interface RawStudentRow {
   fullName: unknown;
   className?: unknown;
   email?: unknown;
+  password?: unknown;
 }
 
 export interface RawQuestionRow {
@@ -57,6 +58,7 @@ export function validateStudentImportRows(rows: RawStudentRow[]): {
     const fullName = normalizeCellString(row.fullName);
     const className = normalizeCellString(row.className) || null;
     const email = normalizeCellString(row.email) || null;
+    const password = normalizeCellString(row.password) || null;
 
     if (!mssv && !fullName) {
       continue;
@@ -97,6 +99,15 @@ export function validateStudentImportRows(rows: RawStudentRow[]): {
       });
       continue;
     }
+    if (password && (password.length < 4 || password.length > 50)) {
+      errorRows.push({
+        rowNumber: row.rowNumber,
+        mssv,
+        fullName,
+        reason: "Mật khẩu đăng nhập phải từ 4 đến 50 ký tự (hoặc để trống).",
+      });
+      continue;
+    }
 
     const normalizedKey = mssv.toLowerCase();
     if (seenMssv.has(normalizedKey)) {
@@ -116,6 +127,7 @@ export function validateStudentImportRows(rows: RawStudentRow[]): {
       fullName,
       className,
       email,
+      password,
     });
   }
 

@@ -148,3 +148,49 @@ export function mergeRecoveredAnswers(
   }
   return merged;
 }
+
+/**
+ * Kiểm tra ca thi có đang nằm trong khung thời gian mở / kết thúc hợp lệ hay không.
+ */
+export function checkExamShiftWindow(
+  plan: {
+    status: string;
+    scheduledStartAt?: Date | null;
+    scheduledEndAt?: Date | null;
+  },
+  now: Date = new Date()
+): { allowed: boolean; message?: string } {
+  const startAt = plan.scheduledStartAt ?? null;
+  const endAt = plan.scheduledEndAt ?? null;
+
+  if (startAt && now < startAt) {
+    return {
+      allowed: false,
+      message: `Ca thi chưa đến giờ mở (Mở lúc ${startAt.toLocaleString("vi-VN")}). Vui lòng quay lại đúng giờ quy định.`,
+    };
+  }
+
+  if (endAt && now > endAt) {
+    return {
+      allowed: false,
+      message: `Ca thi đã quá thời gian kết thúc (${endAt.toLocaleString("vi-VN")}).`,
+    };
+  }
+
+  return { allowed: true };
+}
+
+/**
+ * Tính thời điểm hết giờ của lượt làm bài: giới hạn bởi thời lượng bài thi và giờ kết thúc ca thi (nếu có).
+ */
+export function computeAttemptExpiresAt(
+  startedAt: Date,
+  durationMinutes: number,
+  scheduledEndAt?: Date | null
+): Date {
+  const durationEndMs = startedAt.getTime() + durationMinutes * 60 * 1000;
+  if (scheduledEndAt && scheduledEndAt.getTime() > startedAt.getTime()) {
+    return new Date(Math.min(durationEndMs, scheduledEndAt.getTime()));
+  }
+  return new Date(durationEndMs);
+}

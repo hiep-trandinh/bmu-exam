@@ -1,3 +1,4 @@
+import bcrypt from "bcryptjs";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ExamSnapshot } from "../../../db/schema";
 import { buildStudentQuestionsPayload } from "../../../src/shared/exam-engine";
@@ -9,6 +10,7 @@ import {
   verifyAdminToken,
   verifyStudentToken,
 } from "../_shared/auth";
+import { verifyStudentLoginPassword } from "../auth-student-login";
 
 describe("security-auth & zero-answer-leakage", () => {
   beforeEach(() => {
@@ -92,5 +94,55 @@ describe("security-auth & zero-answer-leakage", () => {
     expect(json).not.toContain("isCorrect");
     expect(json).not.toContain("explanation");
     expect(payload[0].options.map((o) => o.label)).toEqual(["A", "B", "C", "D"]);
+  });
+
+  it("verifies student login password across account, plan, and override hashes", async () => {
+    const planHash = await bcrypt.hash("PLAN123", 4);
+    const accountHash = await bcrypt.hash("SV2026", 4);
+    const overrideHash = await bcrypt.hash("CAP999", 4);
+
+    // Account password works when no override is set
+    await expect(
+      verifyStudentLoginPassword("SV2026", {
+        overridePasswordHash: null,
+        accountPasswordHash: accountHash,
+        planPasswordHash: planHash,
+      })
+    ).resolves.toBe(true);
+
+    // Plan password still works as well
+    await expect(
+      verifyStudentLoginPassword("PLAN123", {
+        overridePasswordHash: null,
+        accountPasswordHash: accountHash,
+        planPasswordHash: planHash,
+      })
+    ).resolves.toBe(true);
+
+    // Wrong password rejected
+    await expect(
+      verifyStudentLoginPassword("WRONG", {
+        overridePasswordHash: null,
+        accountPasswordHash: accountHash,
+        planPasswordHash: planHash,
+      })
+    ).resolves.toBe(false);
+
+    // Explicit override password restricts login exclusively to override
+    await expect(
+      verifyStudentLoginPassword("CAP999", {
+        overridePasswordHash: overrideHash,
+        accountPasswordHash: accountHash,
+        planPasswordHash: planHash,
+      })
+    ).resolves.toBe(true);
+
+    await expect(
+      verifyStudentLoginPassword("SV2026", {
+        overridePasswordHash: overrideHash,
+        accountPasswordHash: accountHash,
+        planPasswordHash: planHash,
+      })
+    ).resolves.toBe(false);
   });
 });

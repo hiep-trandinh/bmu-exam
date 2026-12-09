@@ -35,10 +35,12 @@ export async function downloadStudentImportTemplate() {
     { header: "Họ và tên", key: "fullName", width: 32 },
     { header: "Lớp", key: "className", width: 18 },
     { header: "Email", key: "email", width: 28 },
+    { header: "Mật khẩu", key: "password", width: 22 },
   ];
 
-  // Định dạng cột MSSV là Text (@) để giữ nguyên số 0 ở đầu
+  // Định dạng cột MSSV và Mật khẩu là Text (@) để giữ nguyên số 0 ở đầu
   sheet.getColumn(1).numFmt = "@";
+  sheet.getColumn(5).numFmt = "@";
   sheet.getRow(1).font = { bold: true };
 
   const buffer = await workbook.xlsx.writeBuffer();

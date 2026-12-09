@@ -6,3 +6,4 @@ dist/
 *.log
 coverage/
 backups/
+.local-pgdata/

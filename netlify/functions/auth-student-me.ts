@@ -61,6 +61,8 @@ export default async (req: Request): Promise<Response> => {
         durationMinutes: planRow.durationMinutes,
         totalQuestions: planRow.examSnapshot?.totalQuestions ?? 50,
         status: planRow.status,
+        scheduledStartAt: planRow.scheduledStartAt?.toISOString() ?? null,
+        scheduledEndAt: planRow.scheduledEndAt?.toISOString() ?? null,
       },
       attemptState,
     });

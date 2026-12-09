@@ -26,7 +26,7 @@ export function WaitingRoomPage({
             <div className="text-xs uppercase tracking-wider text-teal-200 font-semibold">
               Xác nhận thông tin dự thi
             </div>
-            <h1 className="text-xl font-bold mt-0.5">{session.plan.name}</h1>
+            <h1 className="text-xl font-bold mt-0.5">Thi Trắc Nghiệm</h1>
           </div>
           <button
             onClick={onLogout}
@@ -52,18 +52,6 @@ export function WaitingRoomPage({
             <div>
               <div className="text-slate-500 text-xs">Mã số sinh viên (MSSV)</div>
               <div className="font-mono font-bold text-slate-900 mt-0.5">{session.student.mssv}</div>
-            </div>
-            <div>
-              <div className="text-slate-500 text-xs">Lớp / Phòng thi</div>
-              <div className="font-semibold text-slate-800 mt-0.5">
-                {session.student.className || "—"} • {session.plan.roomName}
-              </div>
-            </div>
-            <div>
-              <div className="text-slate-500 text-xs">Mã kế hoạch</div>
-              <div className="font-mono font-semibold text-slate-800 mt-0.5">
-                {session.plan.planCode}
-              </div>
             </div>
           </div>
 

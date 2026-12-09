@@ -36,6 +36,10 @@
 - **Auth:** Public (chỉ kiểm tra sẵn sàng vận hành, không lộ secrets/dữ liệu nhạy cảm).
 - **Response (`200` / `503`):** `{ "status": "healthy" | "degraded" | "unhealthy", "env": "production", "dbConnected": true, "latestMigration": "0001_init.sql" }`
 
+### `GET /api/auth/plan-info?plan=<planCode>`
+- **Auth:** Public (không lộ câu hỏi/đáp án hay danh sách thí sinh).
+- **Mục đích:** Hiển thị thông tin phòng thi, khung giờ mở/kết thúc ca thi và trạng thái sẵn sàng khi sinh viên quét mã QR (`/thi?plan=...`).
+
 ### `POST /api/auth/student-login`
 - **Auth:** Public (Rate-limited theo IP + MSSV).
 - **Request:** `{ "planCode": "KSNK-202611-01", "mssv": "0012345", "password": "..." }` *(nếu bỏ trống `planCode` và SV chỉ thuộc đúng 1 kế hoạch `in_progress`, Server tự nhận diện).*
@@ -151,10 +155,12 @@
 
 ### 4.1. Quản lý Sinh viên (`admin`)
 - `GET /api/admin/students?search=&page=1&limit=50` — Tìm theo MSSV / Họ tên.
-- `POST /api/admin/students` — Thêm SV thủ công (`mssv`, `fullName`, `className`, `email`).
-- `PATCH /api/admin/students/:id` — Cập nhật thông tin hoặc khóa/mở tài khoản (`isActive`).
-- `POST /api/admin/students/import-preview` — Upload `.xlsx`, validate `MSSV` kiểu chuỗi giữ số `0`, trả về `{ validRows, duplicateRows, errorRows }`.
-- `POST /api/admin/students/import-commit` — Xác nhận ghi danh sách hợp lệ từ bước preview (không ghi đè bài thi cũ).
+- `POST /api/admin/students` — Thêm SV thủ công (`mssv`, `fullName`, `className`, `email`, tùy chọn `password >= 4 ký tự`).
+- `PATCH /api/admin/students/:id` — Cập nhật thông tin, mật khẩu đăng nhập (`password`), hoặc khóa/mở tài khoản (`isActive`).
+- `DELETE /api/admin/students/:id` — Xóa mềm tài khoản sinh viên (chặn `409` nếu SV đang thi hoặc thuộc kế hoạch thi `in_progress`/`paused`).
+- `POST /api/admin/students/bulk-delete` — Xóa mềm hàng loạt theo `studentIds` (tối đa 200 SV/lần, áp dụng cùng ràng buộc thi).
+- `POST /api/admin/students/import-preview` — Upload `.xlsx`, validate `MSSV` kiểu chuỗi giữ số `0` và cột tùy chọn `Mật khẩu` (`>= 4` ký tự), trả về `{ validRows, duplicateRows, errorRows }`.
+- `POST /api/admin/students/import-commit` — Xác nhận ghi danh sách hợp lệ từ bước preview (hỗ trợ lưu/cập nhật mật khẩu riêng từng SV nếu có; không ghi đè bài thi cũ).
 
 ### 4.2. Quản lý Đề thi & Câu hỏi (`admin`)
 - `GET /api/admin/exams` — Danh sách bộ đề thi.
@@ -165,7 +171,9 @@
 
 ### 4.3. Quản lý Kế hoạch thi (`admin`)
 - `GET /api/admin/plans` — Danh sách kế hoạch thi kèm bộ đếm nhanh.
-- `POST /api/admin/plans` — Tạo kế hoạch thi (`name`, `examId`, `roomName`, `durationMinutes: 45`, `scheduledStartAt`, `isTest`, `studentIds`, `planPassword`).
+- `POST /api/admin/plans` — Tạo kế hoạch thi (`name`, `examId`, `roomName`, `durationMinutes: 45`, `scheduledStartAt`, `scheduledEndAt`, `isTest`, `studentIds`, `planPassword`). Yêu cầu `scheduledEndAt > scheduledStartAt` nếu truyền cả 2.
+- `PUT /api/admin/plans/:id` — Cập nhật cấu hình kế hoạch ở trạng thái `draft` / `ready` (gồm `scheduledStartAt`, `scheduledEndAt`, danh sách thí sinh).
+- `POST /api/admin/plans/:id/add-students-bulk` — Thêm hàng loạt sinh viên vào cùng 1 kế hoạch thi qua `studentIds`, `mssvs` (dán danh sách) hoặc `fileBase64` (Excel `.xlsx`, tự tạo SV mới nếu chưa có).
 - `POST /api/admin/plans/:id/clone` — Nhân bản kế hoạch thi (giữ đề/danh sách SV, sinh `planCode` mới, đặt trạng thái `draft`).
 - `POST /api/admin/plans/:id/generate-passwords` — Sinh/cập nhật mật khẩu cho toàn bộ tài khoản thi trong kế hoạch.
 - `POST /api/admin/plans/:id/transition` — Chuyển trạng thái theo state machine (`draft -> ready -> scheduled -> in_progress <-> paused -> completed -> archived`).
@@ -188,6 +196,14 @@
 - `GET /api/admin/results/:planId/:attemptId` — Màn hình chi tiết bài làm 50 câu của 1 SV (đáp án SV chọn vs đáp án đúng).
 - `GET /api/admin/results/:planId/export` — Xuất file `.xlsx` bảng điểm tổng hợp (giữ nguyên chuỗi MSSV, điểm làm tròn 2 chữ số thập phân).
 
-### 4.6. Xóa Bài thi Thử nghiệm (`admin`)
+### 4.6. Quản lý Tài khoản Admin & Cấp lại Mật khẩu Hàng loạt (`admin`)
+- `GET /api/admin/accounts` — Danh sách tài khoản Admin/Giám thị (sắp xếp mới nhất lên đầu), số lượng sinh viên và danh sách kế hoạch chưa lưu trữ.
+- `POST /api/admin/accounts` — Cấp thêm tài khoản Admin/Giám thị mới sử dụng đồng thời (`username`, `fullName`, `email`, `role`, `password >= 8 ký tự`).
+- `PATCH /api/admin/accounts/:id` — Cập nhật thông tin, khóa/mở khóa hoặc đổi mật khẩu riêng 1 tài khoản Admin (chặn tự khóa chính mình).
+- `DELETE /api/admin/accounts/:id` — Xóa mềm tài khoản Admin/Giám thị (chặn tự xóa tài khoản đang đăng nhập).
+- `POST /api/admin/accounts/reset-all-admins` — Cấp lại mật khẩu mới cho toàn bộ tài khoản Admin/Giám thị.
+- `POST /api/admin/accounts/reset-all-students` — Cấp lại mật khẩu mới cho toàn bộ tài khoản Sinh viên & kế hoạch thi (xóa override password cũ).
+
+### 4.7. Xóa Bài thi Thử nghiệm (`admin`)
 - `GET /api/admin/test-cleanup/plans` — Chỉ liệt kê các kế hoạch có `is_test = true AND status <> 'archived'`.
 - `POST /api/admin/test-cleanup/delete` — Request: `{ "planId": "...", "confirmPlanCode": "...", "reason": "...", "attemptIds": [...] }` (nếu bỏ trống `attemptIds` là xóa các bài thi trong kế hoạch test). Server từ chối `403` nếu `is_test === false`; thực hiện soft delete và ghi `audit_logs`.

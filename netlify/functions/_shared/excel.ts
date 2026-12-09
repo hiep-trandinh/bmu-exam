@@ -36,6 +36,7 @@ export async function parseStudentsExcelBase64(base64Content: string) {
   const nameCol = findHeaderIndex(headers, ["họ và tên", "ho va ten", "họ tên", "ho ten"]);
   const classCol = findHeaderIndex(headers, ["lớp", "lop"]);
   const emailCol = findHeaderIndex(headers, ["email"]);
+  const passwordCol = findHeaderIndex(headers, ["mật khẩu", "mat khau", "password"]);
 
   if (mssvCol < 0 || nameCol < 0) {
     throw new HttpError(
@@ -54,6 +55,7 @@ export async function parseStudentsExcelBase64(base64Content: string) {
       fullName: row.getCell(nameCol).value,
       className: classCol > 0 ? row.getCell(classCol).value : null,
       email: emailCol > 0 ? row.getCell(emailCol).value : null,
+      password: passwordCol > 0 ? row.getCell(passwordCol).value : null,
     });
   });
 

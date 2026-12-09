@@ -18,36 +18,60 @@ import { ALLOWED_PLAN_TRANSITIONS, type ExamPlanStatus, type OptionKey } from ".
 import { requireAdmin } from "./_shared/auth";
 import { recordAuditLog } from "./_shared/audit";
 import { getDb, type DbClient } from "./_shared/db";
+import { parseStudentsExcelBase64 } from "./_shared/excel";
 import { getSubPath, HttpError, jsonError, jsonOk, parseJsonBody } from "./_shared/http";
 
 export const config: Config = {
   path: ["/api/admin/plans", "/api/admin/plans/*"],
 };
 
-const createPlanSchema = z.object({
+export const createPlanSchema = z.object({
   name: z.string().trim().min(1, "Tên kế hoạch thi là bắt buộc.").max(255),
   examId: z.string().uuid("Đề thi không hợp lệ."),
   roomName: z.string().trim().min(1, "Phòng thi là bắt buộc.").max(100),
   durationMinutes: z.number().int().min(1).max(240).optional().default(45),
-  scheduledStartAt: z.string().datetime().nullable().optional(),
+  scheduledStartAt: z.string().datetime({ offset: true }).nullable().optional(),
+  scheduledEndAt: z.string().datetime({ offset: true }).nullable().optional(),
   isTest: z.boolean().optional().default(false),
   planPassword: z.string().trim().min(4, "Mật khẩu kế hoạch thi tối thiểu 4 ký tự.").max(50),
   studentIds: z.array(z.string().uuid()).optional().default([]),
 });
 
-const updatePlanSchema = z.object({
+export const updatePlanSchema = z.object({
   name: z.string().trim().min(1).max(255).optional(),
   examId: z.string().uuid().optional(),
   roomName: z.string().trim().min(1).max(100).optional(),
   durationMinutes: z.number().int().min(1).max(240).optional(),
-  scheduledStartAt: z.string().datetime().nullable().optional(),
+  scheduledStartAt: z.string().datetime({ offset: true }).nullable().optional(),
+  scheduledEndAt: z.string().datetime({ offset: true }).nullable().optional(),
   isTest: z.boolean().optional(),
   studentIds: z.array(z.string().uuid()).optional(),
 });
 
-const transitionSchema = z.object({
+function validatePlanScheduleRange(startAt: Date | null, endAt: Date | null): void {
+  if (startAt && endAt && endAt.getTime() <= startAt.getTime()) {
+    throw new HttpError(
+      400,
+      "VALIDATION_ERROR",
+      "Thời gian kết thúc ca thi phải sau thời gian mở ca thi."
+    );
+  }
+}
+
+export const transitionSchema = z.object({
   targetStatus: z.enum(["draft", "ready", "scheduled", "in_progress", "paused", "completed", "archived"]),
 });
+
+export const bulkAddPlanStudentsSchema = z
+  .object({
+    studentIds: z.array(z.string().uuid("Mã sinh viên không hợp lệ.")).max(1000).optional().default([]),
+    mssvs: z.array(z.string().trim().min(1).max(50)).max(1000).optional().default([]),
+    fileBase64: z.string().min(1).optional(),
+  })
+  .refine(
+    (data) => data.studentIds.length > 0 || data.mssvs.length > 0 || Boolean(data.fileBase64),
+    { message: "Vui lòng chọn sinh viên, nhập danh sách MSSV hoặc tải lên file Excel." }
+  );
 
 function generatePlanCode(): string {
   const now = new Date();
@@ -152,6 +176,8 @@ export default async (req: Request): Promise<Response> => {
           count: sql<number>`count(*)::int`,
         })
         .from(examPlanStudents)
+        .innerJoin(users, eq(users.id, examPlanStudents.studentId))
+        .where(isNull(users.deletedAt))
         .groupBy(examPlanStudents.examPlanId);
       const studentCountMap = new Map(studentCounts.map((s) => [s.planId, s.count]));
 
@@ -181,6 +207,7 @@ export default async (req: Request): Promise<Response> => {
             roomName: p.roomName,
             durationMinutes: p.durationMinutes,
             scheduledStartAt: p.scheduledStartAt?.toISOString() ?? null,
+            scheduledEndAt: p.scheduledEndAt?.toISOString() ?? null,
             actualStartAt: p.actualStartAt?.toISOString() ?? null,
             pausedAt: p.pausedAt?.toISOString() ?? null,
             pausedTotalSeconds: p.pausedTotalSeconds,
@@ -211,6 +238,14 @@ export default async (req: Request): Promise<Response> => {
         throw new HttpError(404, "NOT_FOUND", "Đề thi được chọn không tồn tại.");
       }
 
+      const scheduledStartAt = parsed.data.scheduledStartAt
+        ? new Date(parsed.data.scheduledStartAt)
+        : null;
+      const scheduledEndAt = parsed.data.scheduledEndAt
+        ? new Date(parsed.data.scheduledEndAt)
+        : null;
+      validatePlanScheduleRange(scheduledStartAt, scheduledEndAt);
+
       const passwordHash = await bcrypt.hash(parsed.data.planPassword, 10);
       const planCode = generatePlanCode();
       const uniqueStudentIds = [...new Set(parsed.data.studentIds)];
@@ -224,7 +259,8 @@ export default async (req: Request): Promise<Response> => {
             examId: parsed.data.examId,
             roomName: parsed.data.roomName,
             durationMinutes: parsed.data.durationMinutes,
-            scheduledStartAt: parsed.data.scheduledStartAt ? new Date(parsed.data.scheduledStartAt) : null,
+            scheduledStartAt,
+            scheduledEndAt,
             isTest: parsed.data.isTest,
             planPasswordHash: passwordHash,
             status: "draft",
@@ -279,7 +315,7 @@ export default async (req: Request): Promise<Response> => {
         })
         .from(examPlanStudents)
         .innerJoin(users, eq(users.id, examPlanStudents.studentId))
-        .where(eq(examPlanStudents.examPlanId, planId))
+        .where(and(eq(examPlanStudents.examPlanId, planId), isNull(users.deletedAt)))
         .orderBy(asc(users.mssv));
 
       return jsonOk({
@@ -292,6 +328,7 @@ export default async (req: Request): Promise<Response> => {
           roomName: plan.roomName,
           durationMinutes: plan.durationMinutes,
           scheduledStartAt: plan.scheduledStartAt?.toISOString() ?? null,
+          scheduledEndAt: plan.scheduledEndAt?.toISOString() ?? null,
           status: plan.status,
         },
         students: assigned,
@@ -318,6 +355,20 @@ export default async (req: Request): Promise<Response> => {
         throw new HttpError(400, "VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Dữ liệu cập nhật không hợp lệ.");
       }
 
+      const nextStartAt =
+        parsed.data.scheduledStartAt !== undefined
+          ? parsed.data.scheduledStartAt
+            ? new Date(parsed.data.scheduledStartAt)
+            : null
+          : plan.scheduledStartAt;
+      const nextEndAt =
+        parsed.data.scheduledEndAt !== undefined
+          ? parsed.data.scheduledEndAt
+            ? new Date(parsed.data.scheduledEndAt)
+            : null
+          : plan.scheduledEndAt;
+      validatePlanScheduleRange(nextStartAt, nextEndAt);
+
       await db.transaction(async (tx) => {
         await tx
           .update(examPlans)
@@ -326,12 +377,8 @@ export default async (req: Request): Promise<Response> => {
             examId: parsed.data.examId ?? plan.examId,
             roomName: parsed.data.roomName ?? plan.roomName,
             durationMinutes: parsed.data.durationMinutes ?? plan.durationMinutes,
-            scheduledStartAt:
-              parsed.data.scheduledStartAt !== undefined
-                ? parsed.data.scheduledStartAt
-                  ? new Date(parsed.data.scheduledStartAt)
-                  : null
-                : plan.scheduledStartAt,
+            scheduledStartAt: nextStartAt,
+            scheduledEndAt: nextEndAt,
             isTest: parsed.data.isTest !== undefined ? parsed.data.isTest : plan.isTest,
             updatedAt: new Date(),
           })
@@ -360,6 +407,186 @@ export default async (req: Request): Promise<Response> => {
       });
 
       return jsonOk({ updated: true });
+    }
+
+    const bulkAddMatch = subPath.match(/^\/([0-9a-fA-F-]{36})\/add-students-bulk$/);
+    if (bulkAddMatch && req.method === "POST") {
+      const planId = bulkAddMatch[1];
+      const body = await parseJsonBody<unknown>(req);
+      const parsed = bulkAddPlanStudentsSchema.safeParse(body);
+      if (!parsed.success) {
+        throw new HttpError(
+          400,
+          "VALIDATION_ERROR",
+          parsed.error.issues[0]?.message ?? "Dữ liệu thêm sinh viên hàng loạt không hợp lệ."
+        );
+      }
+
+      const [plan] = await db
+        .select()
+        .from(examPlans)
+        .where(and(eq(examPlans.id, planId), isNull(examPlans.deletedAt)))
+        .limit(1);
+      if (!plan) {
+        throw new HttpError(404, "NOT_FOUND", "Không tìm thấy kế hoạch thi.");
+      }
+      if (plan.status === "completed" || plan.status === "archived") {
+        throw new HttpError(
+          409,
+          "CONFLICT",
+          "Kế hoạch thi đã kết thúc hoặc lưu trữ, không thể thêm sinh viên."
+        );
+      }
+
+      const excelParsed = parsed.data.fileBase64
+        ? await parseStudentsExcelBase64(parsed.data.fileBase64)
+        : null;
+
+      if (excelParsed && excelParsed.errorRows.length > 0) {
+        const firstErr = excelParsed.errorRows[0];
+        throw new HttpError(
+          400,
+          "VALIDATION_ERROR",
+          `File Excel có ${excelParsed.errorRows.length} dòng lỗi (Dòng ${firstErr.rowNumber}: ${firstErr.reason}).`
+        );
+      }
+
+      const passwordHashCache = new Map<string, string>();
+      if (excelParsed) {
+        for (const row of excelParsed.validRows) {
+          if (row.password && !passwordHashCache.has(row.password)) {
+            passwordHashCache.set(row.password, await bcrypt.hash(row.password, 10));
+          }
+        }
+      }
+
+      const outcome = await db.transaction(async (tx) => {
+        const resolvedIdSet = new Set<string>();
+        const notFoundMssvs: string[] = [];
+        let createdStudentsCount = 0;
+
+        if (parsed.data.studentIds.length > 0) {
+          const validIdRows = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(
+              and(
+                inArray(users.id, [...new Set(parsed.data.studentIds)]),
+                eq(users.role, "student"),
+                isNull(users.deletedAt)
+              )
+            );
+          for (const row of validIdRows) {
+            resolvedIdSet.add(row.id);
+          }
+        }
+
+        const uniqueMssvs = [...new Set(parsed.data.mssvs.map((m) => m.trim()).filter(Boolean))];
+        if (uniqueMssvs.length > 0) {
+          const lowerMssvs = uniqueMssvs.map((m) => m.toLowerCase());
+          const matchedRows = await tx
+            .select({ id: users.id, mssv: users.mssv })
+            .from(users)
+            .where(
+              and(
+                inArray(sql`lower(${users.mssv})`, lowerMssvs),
+                eq(users.role, "student"),
+                isNull(users.deletedAt)
+              )
+            );
+          const matchedByLower = new Map(
+            matchedRows.map((r) => [(r.mssv ?? "").toLowerCase(), r.id])
+          );
+          for (const rawMssv of uniqueMssvs) {
+            const matchedId = matchedByLower.get(rawMssv.toLowerCase());
+            if (matchedId) {
+              resolvedIdSet.add(matchedId);
+            } else {
+              notFoundMssvs.push(rawMssv);
+            }
+          }
+        }
+
+        if (excelParsed && excelParsed.validRows.length > 0) {
+          const excelLowerMssvs = excelParsed.validRows.map((r) => r.mssv.toLowerCase());
+          const existingExcelRows = await tx
+            .select({ id: users.id, mssv: users.mssv })
+            .from(users)
+            .where(
+              and(
+                inArray(sql`lower(${users.mssv})`, excelLowerMssvs),
+                eq(users.role, "student"),
+                isNull(users.deletedAt)
+              )
+            );
+          const existingExcelMap = new Map(
+            existingExcelRows.map((r) => [(r.mssv ?? "").toLowerCase(), r.id])
+          );
+
+          for (const row of excelParsed.validRows) {
+            const existingId = existingExcelMap.get(row.mssv.toLowerCase());
+            if (existingId) {
+              resolvedIdSet.add(existingId);
+            } else {
+              const pwdHash = row.password ? (passwordHashCache.get(row.password) ?? null) : null;
+              const [insertedStu] = await tx
+                .insert(users)
+                .values({
+                  mssv: row.mssv,
+                  fullName: row.fullName,
+                  className: row.className,
+                  email: row.email,
+                  passwordHash: pwdHash,
+                  role: "student",
+                  isActive: true,
+                })
+                .returning({ id: users.id });
+              resolvedIdSet.add(insertedStu.id);
+              createdStudentsCount++;
+            }
+          }
+        }
+
+        const targetIds = [...resolvedIdSet];
+        let addedCount = 0;
+        if (targetIds.length > 0) {
+          const addedDuringExam = plan.status === "in_progress" || plan.status === "paused";
+          const insertedMembers = await tx
+            .insert(examPlanStudents)
+            .values(
+              targetIds.map((studentId) => ({
+                examPlanId: planId,
+                studentId,
+                addedDuringExam,
+              }))
+            )
+            .onConflictDoNothing({
+              target: [examPlanStudents.examPlanId, examPlanStudents.studentId],
+            })
+            .returning({ studentId: examPlanStudents.studentId });
+          addedCount = insertedMembers.length;
+        }
+
+        const alreadyInPlanCount = Math.max(0, targetIds.length - addedCount);
+
+        await recordAuditLog(tx as unknown as DbClient, {
+          actorId: admin.sub,
+          action: "PLAN_BULK_ADD_STUDENTS",
+          targetType: "exam_plan",
+          targetId: planId,
+          metadata: {
+            requestedCount: targetIds.length,
+            addedCount,
+            alreadyInPlanCount,
+            createdStudentsCount,
+            notFoundCount: notFoundMssvs.length,
+          },
+        });
+
+        return { addedCount, alreadyInPlanCount, createdStudentsCount, notFoundMssvs };
+      });
+
+      return jsonOk(outcome);
     }
 
     const genPwdMatch = subPath.match(/^\/([0-9a-fA-F-]{36})\/generate-passwords$/);
@@ -413,7 +640,8 @@ export default async (req: Request): Promise<Response> => {
       const sourceStudents = await db
         .select({ studentId: examPlanStudents.studentId })
         .from(examPlanStudents)
-        .where(eq(examPlanStudents.examPlanId, sourcePlanId));
+        .innerJoin(users, eq(users.id, examPlanStudents.studentId))
+        .where(and(eq(examPlanStudents.examPlanId, sourcePlanId), isNull(users.deletedAt)));
 
       const newPassword = generateRandomPassword(6);
       const newPasswordHash = await bcrypt.hash(newPassword, 10);
@@ -614,6 +842,7 @@ export default async (req: Request): Promise<Response> => {
             .update(examPlans)
             .set({
               status: targetStatus,
+              examSnapshot: snapshotToSave ?? plan.examSnapshot,
               updatedAt: now,
             })
             .where(eq(examPlans.id, planId));

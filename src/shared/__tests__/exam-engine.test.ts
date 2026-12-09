@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ExamSnapshot } from "../../../db/schema";
 import {
+  checkExamShiftWindow,
+  computeAttemptExpiresAt,
   computeRemainingSeconds,
   formatCountdown,
   generateAttemptShuffle,
@@ -82,5 +84,43 @@ describe("exam-engine", () => {
     expect(formatCountdown(remaining)).toBe("45:00");
     expect(formatCountdown(65)).toBe("01:05");
     expect(formatCountdown(-10)).toBe("00:00");
+  });
+
+  it("enforces exam shift open/end window and clamps attempt expiration at scheduledEndAt", () => {
+    const startAt = new Date("2026-12-09T08:00:00.000Z");
+    const endAt = new Date("2026-12-09T09:00:00.000Z");
+
+    expect(
+      checkExamShiftWindow(
+        { status: "scheduled", scheduledStartAt: startAt, scheduledEndAt: endAt },
+        new Date("2026-12-09T07:55:00.000Z")
+      ).allowed
+    ).toBe(false);
+
+    expect(
+      checkExamShiftWindow(
+        { status: "scheduled", scheduledStartAt: startAt, scheduledEndAt: endAt },
+        new Date("2026-12-09T08:15:00.000Z")
+      ).allowed
+    ).toBe(true);
+
+    expect(
+      checkExamShiftWindow(
+        { status: "in_progress", scheduledStartAt: startAt, scheduledEndAt: endAt },
+        new Date("2026-12-09T09:05:00.000Z")
+      ).allowed
+    ).toBe(false);
+
+    // Started at 08:40 with 45 min duration -> clamped to shift end 09:00
+    const lateStart = new Date("2026-12-09T08:40:00.000Z");
+    expect(computeAttemptExpiresAt(lateStart, 45, endAt).toISOString()).toBe(
+      "2026-12-09T09:00:00.000Z"
+    );
+
+    // Started at 08:05 with 45 min duration -> finishes at 08:50 before shift end 09:00
+    const earlyStart = new Date("2026-12-09T08:05:00.000Z");
+    expect(computeAttemptExpiresAt(earlyStart, 45, endAt).toISOString()).toBe(
+      "2026-12-09T08:50:00.000Z"
+    );
   });
 });

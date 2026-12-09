@@ -1,9 +1,10 @@
 import crypto from "node:crypto";
 import type { Config } from "@netlify/functions";
 import bcrypt from "bcryptjs";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { examAttempts, examPlans, examPlanStudents, users } from "../../db/schema";
+import { checkExamShiftWindow } from "../../src/shared/exam-engine";
 import {
   buildAuthCookie,
   signStudentToken,
@@ -16,11 +17,31 @@ export const config: Config = {
   path: "/api/auth/student-login",
 };
 
-const studentLoginSchema = z.object({
+export const studentLoginSchema = z.object({
   planCode: z.string().trim().optional(),
   mssv: z.string().trim().min(1, "Vui lòng nhập mã số sinh viên (MSSV)."),
   password: z.string().min(1, "Vui lòng nhập mật khẩu thi."),
 });
+
+export async function verifyStudentLoginPassword(
+  plainPassword: string,
+  opts: {
+    overridePasswordHash: string | null;
+    accountPasswordHash: string | null;
+    planPasswordHash: string;
+  }
+): Promise<boolean> {
+  if (opts.overridePasswordHash) {
+    return bcrypt.compare(plainPassword, opts.overridePasswordHash);
+  }
+  if (await bcrypt.compare(plainPassword, opts.planPasswordHash)) {
+    return true;
+  }
+  if (opts.accountPasswordHash) {
+    return bcrypt.compare(plainPassword, opts.accountPasswordHash);
+  }
+  return false;
+}
 
 export default async (req: Request): Promise<Response> => {
   if (req.method !== "POST") {
@@ -38,7 +59,13 @@ export default async (req: Request): Promise<Response> => {
     const [student] = await db
       .select()
       .from(users)
-      .where(and(eq(users.mssv, parsed.data.mssv), eq(users.role, "student"), isNull(users.deletedAt)))
+      .where(
+        and(
+          sql`lower(${users.mssv}) = lower(${parsed.data.mssv})`,
+          eq(users.role, "student"),
+          isNull(users.deletedAt)
+        )
+      )
       .limit(1);
 
     if (!student) {
@@ -51,12 +78,15 @@ export default async (req: Request): Promise<Response> => {
     let planRow: typeof examPlans.$inferSelect | undefined;
     let planStudentRow: typeof examPlanStudents.$inferSelect | undefined;
 
+    const now = new Date();
     const requestedPlanCode = parsed.data.planCode?.trim();
     if (requestedPlanCode) {
       const [foundPlan] = await db
         .select()
         .from(examPlans)
-        .where(and(eq(examPlans.planCode, requestedPlanCode), isNull(examPlans.deletedAt)))
+        .where(
+          and(sql`lower(${examPlans.planCode}) = lower(${requestedPlanCode})`, isNull(examPlans.deletedAt))
+        )
         .limit(1);
       if (!foundPlan) {
         throw new HttpError(404, "NOT_FOUND", `Không tìm thấy kế hoạch thi "${requestedPlanCode}".`);
@@ -78,7 +108,7 @@ export default async (req: Request): Promise<Response> => {
       planRow = foundPlan;
       planStudentRow = foundMember;
     } else {
-      const openPlans = await db
+      const candidatePlans = await db
         .select({
           plan: examPlans,
           member: examPlanStudents,
@@ -88,27 +118,32 @@ export default async (req: Request): Promise<Response> => {
         .where(
           and(
             eq(examPlanStudents.studentId, student.id),
-            inArray(examPlans.status, ["in_progress", "paused"]),
+            inArray(examPlans.status, ["in_progress", "paused", "scheduled"]),
             isNull(examPlans.deletedAt)
           )
         );
 
-      if (openPlans.length === 0) {
+      const openPlans = candidatePlans.filter(
+        (item) => item.plan.status !== "scheduled" || checkExamShiftWindow(item.plan, now).allowed
+      );
+      const resolvedPlans = openPlans.length > 0 ? openPlans : candidatePlans;
+
+      if (resolvedPlans.length === 0) {
         throw new HttpError(
           403,
           "FORBIDDEN",
           "Hiện không có kế hoạch thi nào đang mở cho MSSV của bạn. Vui lòng liên hệ giám thị."
         );
       }
-      if (openPlans.length > 1) {
+      if (resolvedPlans.length > 1) {
         throw new HttpError(
           400,
           "VALIDATION_ERROR",
           "Bạn đang thuộc nhiều kế hoạch thi đang mở. Vui lòng quét mã QR phòng thi để vào đúng ca thi."
         );
       }
-      planRow = openPlans[0].plan;
-      planStudentRow = openPlans[0].member;
+      planRow = resolvedPlans[0].plan;
+      planStudentRow = resolvedPlans[0].member;
     }
 
     const [existingAttempt] = await db
@@ -124,12 +159,29 @@ export default async (req: Request): Promise<Response> => {
       .limit(1);
 
     const canEnterCompleted = planRow.status === "completed" && Boolean(existingAttempt);
-    if (planRow.status !== "in_progress" && planRow.status !== "paused" && !canEnterCompleted) {
+    const canEnterActive =
+      planRow.status === "in_progress" ||
+      planRow.status === "paused" ||
+      planRow.status === "scheduled";
+    if (!canEnterActive && !canEnterCompleted) {
       throw new HttpError(403, "FORBIDDEN", "Kế hoạch thi chưa được mở hoặc đã đóng.");
     }
 
-    const passwordHashToCheck = planStudentRow.overridePasswordHash ?? planRow.planPasswordHash;
-    const validPassword = await bcrypt.compare(parsed.data.password, passwordHashToCheck);
+    if (!existingAttempt && canEnterActive) {
+      const windowCheck = checkExamShiftWindow(planRow, now);
+      if (!windowCheck.allowed) {
+        throw new HttpError(403, "FORBIDDEN", windowCheck.message ?? "Ngoài khung giờ thi quy định.");
+      }
+      if (planRow.status === "scheduled" && !planRow.examSnapshot) {
+        throw new HttpError(403, "FORBIDDEN", "Kế hoạch thi chưa sẵn sàng dữ liệu đề thi. Vui lòng liên hệ giám thị.");
+      }
+    }
+
+    const validPassword = await verifyStudentLoginPassword(parsed.data.password, {
+      overridePasswordHash: planStudentRow.overridePasswordHash,
+      accountPasswordHash: student.passwordHash,
+      planPasswordHash: planRow.planPasswordHash,
+    });
     if (!validPassword) {
       throw new HttpError(401, "UNAUTHORIZED", "MSSV hoặc mật khẩu thi không đúng.");
     }
@@ -175,6 +227,8 @@ export default async (req: Request): Promise<Response> => {
           durationMinutes: planRow.durationMinutes,
           totalQuestions: planRow.examSnapshot?.totalQuestions ?? 50,
           status: planRow.status,
+          scheduledStartAt: planRow.scheduledStartAt?.toISOString() ?? null,
+          scheduledEndAt: planRow.scheduledEndAt?.toISOString() ?? null,
         },
         attemptState,
       },

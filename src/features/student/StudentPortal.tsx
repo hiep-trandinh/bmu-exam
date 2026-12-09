@@ -51,6 +51,17 @@ export function StudentPortal() {
   useEffect(() => {
     apiRequest<StudentSessionInfoDto>("/api/auth/student-me")
       .then(async (sess) => {
+        if (
+          initialPlanCode.trim() &&
+          sess.plan.planCode.toLowerCase() !== initialPlanCode.trim().toLowerCase()
+        ) {
+          await apiRequest("/api/auth/logout", {
+            method: "POST",
+            body: JSON.stringify({ scope: "student" }),
+          }).catch(() => undefined);
+          setSession(null);
+          return;
+        }
         setSession(sess);
         if (sess.attemptState === "completed") {
           const res = await apiRequest<AttemptResultDto>("/api/student/attempt/result");
@@ -63,7 +74,7 @@ export function StudentPortal() {
         setSession(null);
       })
       .finally(() => setCheckingAuth(false));
-  }, [handleStartOrResume]);
+  }, [handleStartOrResume, initialPlanCode]);
 
   async function handleLoginSuccess(loggedInSession: StudentSessionInfoDto) {
     setSession(loggedInSession);

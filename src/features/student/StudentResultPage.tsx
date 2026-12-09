@@ -17,7 +17,7 @@ const STATUS_LABEL: Record<string, string> = {
 
 export function StudentResultPage({ result, onLogout }: StudentResultPageProps) {
   const [filter, setFilter] = useState<ResultFilter>("all");
-  const { student, plan, summary, details } = result;
+  const { student, summary, details } = result;
 
   const filteredDetails = details.filter((d) => {
     if (filter === "correct") return d.isCorrect;
@@ -36,7 +36,7 @@ export function StudentResultPage({ result, onLogout }: StudentResultPageProps) 
               <div className="text-xs uppercase tracking-wider text-teal-200 font-semibold">
                 Kết quả bài thi chính thức
               </div>
-              <h1 className="text-xl font-bold mt-0.5">{plan.name}</h1>
+              <h1 className="text-xl font-bold mt-0.5">Thi Trắc Nghiệm</h1>
               <div className="text-xs text-teal-100 mt-1">
                 {STATUS_LABEL[summary.status] ?? summary.status}
               </div>
@@ -58,7 +58,7 @@ export function StudentResultPage({ result, onLogout }: StudentResultPageProps) 
                   {student.fullName}
                 </div>
                 <div className="text-sm text-slate-600 font-mono">
-                  MSSV: {student.mssv} {student.className ? `• Lớp: ${student.className}` : ""}
+                  MSSV: {student.mssv}
                 </div>
               </div>
 

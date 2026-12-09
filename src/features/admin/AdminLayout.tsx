@@ -7,6 +7,7 @@ import {
   BarChart3,
   Trash2,
   ScrollText,
+  UserCog,
   LogOut,
   ShieldCheck,
 } from "lucide-react";
@@ -18,6 +19,7 @@ export type AdminTab =
   | "plans"
   | "monitor"
   | "results"
+  | "accounts"
   | "audit"
   | "cleanup";
 
@@ -35,14 +37,15 @@ const NAV_ITEMS: Array<{
   icon: typeof Users;
   roles: Array<"admin" | "proctor">;
 }> = [
-  { id: "students", label: "Quản lý Sinh viên", icon: Users, roles: ["admin"] },
-  { id: "exams", label: "Đề thi & Câu hỏi", icon: FileText, roles: ["admin"] },
-  { id: "plans", label: "Kế hoạch thi", icon: CalendarClock, roles: ["admin"] },
-  { id: "monitor", label: "Giám sát & Sự cố", icon: Activity, roles: ["admin", "proctor"] },
-  { id: "results", label: "Kết quả & Xuất Excel", icon: BarChart3, roles: ["admin", "proctor"] },
-  { id: "audit", label: "Nhật ký hệ thống", icon: ScrollText, roles: ["admin"] },
-  { id: "cleanup", label: "Xóa bài thi Test", icon: Trash2, roles: ["admin"] },
-];
+    { id: "students", label: "Quản lý Sinh viên", icon: Users, roles: ["admin"] },
+    { id: "exams", label: "Đề thi & Câu hỏi", icon: FileText, roles: ["admin"] },
+    { id: "plans", label: "Kế hoạch thi", icon: CalendarClock, roles: ["admin"] },
+    { id: "monitor", label: "Giám sát & Sự cố", icon: Activity, roles: ["admin", "proctor"] },
+    { id: "results", label: "Kết quả & Xuất Excel", icon: BarChart3, roles: ["admin", "proctor"] },
+    { id: "accounts", label: "Tài khoản Admin & MK", icon: UserCog, roles: ["admin"] },
+    { id: "audit", label: "Nhật ký hệ thống", icon: ScrollText, roles: ["admin"] },
+    { id: "cleanup", label: "Xóa bài thi Test", icon: Trash2, roles: ["admin"] },
+  ];
 
 export function AdminLayout({
   user,
@@ -61,7 +64,7 @@ export function AdminLayout({
             <ShieldCheck className="w-6 h-6 text-white" />
           </div>
           <div>
-            <div className="font-bold text-sm leading-tight">KSNK-THI Admin</div>
+            <div className="font-bold text-sm leading-tight">KSNK - BMU</div>
             <div className="text-xs text-slate-400">Quản trị kỳ thi trắc nghiệm</div>
           </div>
         </div>
@@ -74,11 +77,10 @@ export function AdminLayout({
               <button
                 key={item.id}
                 onClick={() => onSelectTab(item.id)}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${
-                  active
-                    ? "bg-teal-600 text-white shadow-sm"
-                    : "text-slate-300 hover:bg-slate-800 hover:text-white"
-                }`}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${active
+                  ? "bg-teal-600 text-white shadow-sm"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                  }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 <span>{item.label}</span>

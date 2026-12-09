@@ -157,6 +157,7 @@ export const examPlans = pgTable(
     roomName: varchar("room_name", { length: 100 }).notNull(),
     durationMinutes: integer("duration_minutes").notNull().default(45),
     scheduledStartAt: timestamp("scheduled_start_at", { withTimezone: true }),
+    scheduledEndAt: timestamp("scheduled_end_at", { withTimezone: true }),
     actualStartAt: timestamp("actual_start_at", { withTimezone: true }),
     pausedAt: timestamp("paused_at", { withTimezone: true }),
     pausedTotalSeconds: integer("paused_total_seconds").notNull().default(0),

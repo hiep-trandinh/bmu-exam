@@ -3,16 +3,13 @@ import { stdin as input, stdout as output } from "node:process";
 import {
   ensureAdminAccount,
   loadLocalEnvFiles,
+  normalizeAndValidateDatabaseUrl,
   parseCliArgs,
   runMigrations,
 } from "./lib/admin-tools.ts";
 
 /**
  * Auto-tool thiết lập nhanh Database Migration + Tài khoản Admin đầu tiên.
- * Hỗ trợ:
- *   - Đọc .env / .env.local (DATABASE_URL hoặc NETLIFY_DATABASE_URL)
- *   - Truyền tham số: npm run admin:setup -- --username=admin --password=...
- *   - Hỏi tương tác nếu thiếu DATABASE_URL / username / password
  */
 async function main() {
   loadLocalEnvFiles();
@@ -20,24 +17,45 @@ async function main() {
   const rl = readline.createInterface({ input, output });
 
   try {
-    let databaseUrl =
+    let rawDbUrl =
       args.databaseUrl?.trim() ||
       process.env.DATABASE_URL?.trim() ||
       process.env.NETLIFY_DATABASE_URL?.trim() ||
       "";
+
+    let databaseUrl = "";
+    if (rawDbUrl) {
+      try {
+        databaseUrl = normalizeAndValidateDatabaseUrl(rawDbUrl);
+      } catch (err) {
+        console.warn(`Cảnh báo: ${err instanceof Error ? err.message : String(err)}`);
+        rawDbUrl = "";
+      }
+    }
+
     if (!databaseUrl) {
-      databaseUrl = (
-        await rl.question("Dán chuỗi kết nối PostgreSQL (DATABASE_URL): ")
-      ).trim();
+      if (!input.isTTY) {
+        throw new Error("Thiếu DATABASE_URL (hoặc GitHub Secret DATABASE_URL chưa được cấu hình).");
+      }
+      const answered = await rl.question(
+        "Dán chuỗi kết nối PostgreSQL thật (postgresql://... hoặc lệnh psql '...'): "
+      );
+      databaseUrl = normalizeAndValidateDatabaseUrl(answered);
     }
 
     let username = args.username?.trim() || process.env.BOOTSTRAP_ADMIN_USERNAME?.trim() || "";
     if (!username) {
+      if (!input.isTTY) {
+        throw new Error("Thiếu username (--username=... hoặc BOOTSTRAP_ADMIN_USERNAME).");
+      }
       username = (await rl.question("Nhập tên đăng nhập Admin (VD: admin): ")).trim();
     }
 
     let password = args.password || process.env.BOOTSTRAP_ADMIN_PASSWORD || "";
     if (!password) {
+      if (!input.isTTY) {
+        throw new Error("Thiếu BOOTSTRAP_ADMIN_PASSWORD trong biến môi trường / GitHub Secrets.");
+      }
       password = await rl.question("Nhập mật khẩu Admin (>= 8 ký tự): ");
     }
 

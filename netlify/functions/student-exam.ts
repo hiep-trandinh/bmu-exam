@@ -10,6 +10,8 @@ import {
 } from "../../db/schema";
 import {
   buildStudentQuestionsPayload,
+  checkExamShiftWindow,
+  computeAttemptExpiresAt,
   generateAttemptShuffle,
 } from "../../src/shared/exam-engine";
 import { requireStudent } from "./_shared/auth";
@@ -141,12 +143,22 @@ export default async (req: Request): Promise<Response> => {
         if (plan.status === "paused") {
           throw new HttpError(422, "PLAN_PAUSED", "Kỳ thi đang tạm dừng bởi Giám thị. Vui lòng chờ tiếp tục.");
         }
-        if (plan.status !== "in_progress") {
+        if (plan.status !== "in_progress" && plan.status !== "scheduled") {
           throw new HttpError(403, "FORBIDDEN", "Kỳ thi chưa mở hoặc đã kết thúc.");
+        }
+        const windowCheck = checkExamShiftWindow(plan, now);
+        if (!windowCheck.allowed) {
+          throw new HttpError(403, "FORBIDDEN", windowCheck.message ?? "Ngoài khung giờ thi quy định.");
+        }
+        if (plan.status === "scheduled") {
+          await db
+            .update(examPlans)
+            .set({ status: "in_progress", actualStartAt: plan.actualStartAt ?? now, updatedAt: now })
+            .where(eq(examPlans.id, plan.id));
         }
 
         const shuffle = generateAttemptShuffle(plan.examSnapshot);
-        const expiresAt = new Date(now.getTime() + plan.durationMinutes * 60 * 1000);
+        const expiresAt = computeAttemptExpiresAt(now, plan.durationMinutes, plan.scheduledEndAt);
 
         await db
           .insert(examAttempts)
